@@ -14,7 +14,9 @@ type Pending = (
 );
 thread_local! {static PENDING:RefCell<Vec<Pending>>=const{RefCell::new(Vec::new())};}
 
-pub unsafe fn start(h: HWND, profile: &Path) -> webview2_com::Result<()> {
+type EnvironmentReady = mpsc::Receiver<WinResult<ICoreWebView2Environment>>;
+
+pub unsafe fn prepare(profile: &Path) -> WinResult<EnvironmentReady> {
     let (tx, rx) = mpsc::channel();
     let handler =
         CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |res, env| {
@@ -27,6 +29,10 @@ pub unsafe fn start(h: HWND, profile: &Path) -> webview2_com::Result<()> {
         None,
         &handler,
     )?;
+    Ok(rx)
+}
+
+pub unsafe fn start(h: HWND, rx: EnvironmentReady) -> webview2_com::Result<()> {
     let env = wait_with_pump(rx)??;
     let (tx, rx) = mpsc::channel();
     let handler =
@@ -279,6 +285,26 @@ unsafe fn configure(h: HWND, c: &ICoreWebView2Controller) -> WinResult<ICoreWebV
     navigation(h, &web)?;
     permissions(h, &web)?;
     hotkeys(h, c)?;
+    if primary(h) {
+        web.add_NavigationCompleted(
+            &NavigationCompletedEventHandler::create(Box::new(move |sender, args| {
+                if let (Some(start), Some(sender), Some(a)) = (LAUNCH.get(), sender, args) {
+                    let mut ok = BOOL::default();
+                    a.IsSuccess(&mut ok)?;
+                    if ok.as_bool() {
+                        let mut url = PWSTR::null();
+                        sender.Source(&mut url)?;
+                        if route(&CoTaskMemPWSTR::from(url).to_string()) == Route::Discord {
+                            FIRST_PAGE_MS.set(Some(start.elapsed().as_millis()));
+                            LAUNCH.set(None);
+                        }
+                    }
+                }
+                Ok(())
+            })),
+            &mut token,
+        )?;
+    }
     web.add_DocumentTitleChanged(
         &DocumentTitleChangedEventHandler::create(Box::new(move |sender, _| {
             if let Some(sender) = sender {

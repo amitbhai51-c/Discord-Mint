@@ -6,3 +6,11 @@
 Thumbs.db
 .vs/
 .idea/
+
+/android/build/
+/android/target/
+*.p12
+*.jks
+*.keystore
+*.apk
+*.idsig

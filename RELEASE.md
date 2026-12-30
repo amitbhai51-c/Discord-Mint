@@ -1,17 +1,22 @@
-## Discord Mint for Windows x64
+## Discord Mint v1.2.0
 
-Use your existing Discord account in a dedicated desktop window. This release gives the app, shortcuts, tray icon and installer a new dark green look.
+Android and Windows now share a rounded dark green icon. Use your existing Discord account, chats and servers through Discord Web.
 
-### Download
+### Pick your download
 
-- **DiscordMintSetup.exe** installs the app for your Windows account. You can add a desktop shortcut during setup.
-- **DiscordMint-1.1.0-Windows-x64-Portable.zip** runs without installation. Extract all files together and open **DiscordMint.exe**.
-- **SHA256SUMS.txt** contains the checksums of both downloads.
+- **DiscordMint-1.2.0.apk** — Signed Android package for Android 8.0 or later. Includes ARM64, ARMv7, x86 and x86-64. Use an up-to-date Android System WebView. Open **⋮ → Page view** to switch between desktop and phone layouts.
+- **DiscordMintSetup.exe** — Windows x64 installer. Quit any running copy of Discord Mint before updating.
+- **DiscordMint-1.2.0-Windows-x64-Portable.zip** — Extract the entire ZIP, then run **DiscordMint.exe**.
+- **SHA256SUMS.txt** — Checksums for all three downloads.
 
-### Using the app
+### Startup changes
 
-Right-click the tray icon for navigation, zoom and the optional **Close to tray** setting. Press **F11** for full screen and **Ctrl+Q** to quit.
+The Windows Rust app starts WebView2 while building the window. Android begins loading Discord before finishing the toolbar and keeps the same page open across rotation and launcher re-entry. Both use the browser cache.
 
-Discord Mint is an unofficial Rust host for Discord Web. No Nitro subscription is needed to run it. Discord’s paid features still require the applicable subscription.
+Choose **About Discord Mint** from the Windows tray menu or the Android **⋮** menu to see the time to the first page load. Chat can take longer to connect. Speed depends on your device, network and Discord.
 
-Requires Windows x64 and the Microsoft Edge WebView2 Runtime. Both executables are unsigned. Nine unit tests passed and the installer contents were checked. Live Windows sign-in and calls remain unverified.
+### Compatibility
+
+Discord Mint is an unofficial host for Discord Web. Discord controls sign-in, browser support and paid features. Windows requires Microsoft Edge WebView2. The Windows executables are unsigned.
+
+The Rust and JNI tests passed. The APK signature, native libraries and Windows installer contents were checked. Live sign-in, calls and startup speed still need testing on devices.

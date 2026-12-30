@@ -7,3 +7,5 @@ Cargo.lock text eol=lf
 *.dll binary
 *.exe binary
 *.zip binary
+*.sh text eol=lf
+*.java text eol=lf

@@ -310,7 +310,7 @@ unsafe fn paint(h: HWND) {
     fill(dc, &rect(32, 282, 508, 283), 0x244437);
     label(
         dc,
-        "Windows x64  •  v1.1.0",
+        "Windows x64  •  v1.2.0",
         rect(33, 304, 227, 352),
         s(13),
         false,

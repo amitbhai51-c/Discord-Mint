@@ -5,6 +5,7 @@ use std::{
     collections::HashMap,
     mem::size_of,
     ptr::{null, null_mut},
+    time::Instant,
 };
 use webview2_com::{Microsoft::Web::WebView2::Win32::*, *};
 use windows::core::{Interface, BOOL, PCWSTR, PWSTR};
@@ -35,6 +36,8 @@ const CMD_HIDE: usize = 112;
 const CMD_INFO: usize = 113;
 const CMD_OPTIONS: usize = 0x1f10;
 thread_local! {
+    static LAUNCH:Cell<Option<Instant>>=const{Cell::new(None)};
+    static FIRST_PAGE_MS:Cell<Option<u128>>=const{Cell::new(None)};
     static MAIN:Cell<HWND>=const{Cell::new(null_mut())};
     static VIEWS:RefCell<HashMap<HWND,ICoreWebView2Controller>>=RefCell::new(HashMap::new());
     static RESTORE:RefCell<HashMap<HWND,WINDOWPLACEMENT>>=RefCell::new(HashMap::new());
@@ -186,7 +189,12 @@ unsafe fn command(h: HWND, id: usize) {
         }
         CMD_FULL => fullscreen(h, !RESTORE.with_borrow(|r| r.contains_key(&h))),
         CMD_INFO => {
-            dialog(h,"Discord Mint   •   1.1.0\n\nUnofficial Rust desktop host for discord.com. Discord Web runs in Microsoft Edge WebView2.\n\nRight-click the tray icon for controls. By default, closing the window quits Discord Mint.",MB_OK|MB_ICONINFORMATION);
+            let time = FIRST_PAGE_MS
+                .get()
+                .map(|ms| format!("{ms} ms"))
+                .unwrap_or_else(|| "pending".into());
+            let text = format!("Discord Mint   •   {}\n\nUnofficial Rust desktop host for Discord Web in Microsoft Edge WebView2.\n\nLaunch to first page load   •   {time}\nChat may take longer to connect.\n\nRight-click the tray icon for controls.", discord_mint::VERSION);
+            dialog(h, &text, MB_OK | MB_ICONINFORMATION);
         }
         CMD_TRAY => {
             let new = !HIDE_ON_CLOSE.get();
@@ -326,6 +334,7 @@ unsafe extern "system" fn wnd(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESUL
     0
 }
 unsafe fn run() -> std::result::Result<(), String> {
+    LAUNCH.set(Some(Instant::now()));
     let existing = FindWindowW(wide(CLASS).as_ptr(), null());
     if !existing.is_null() {
         show(existing);
@@ -333,16 +342,22 @@ unsafe fn run() -> std::result::Result<(), String> {
         return Ok(());
     }
     let _com = Apartment::start()?;
-    let mut runtime = PWSTR::null();
-    if GetAvailableCoreWebView2BrowserVersionString(PCWSTR::null(), &mut runtime).is_err() {
-        if dialog(null_mut(),"Discord Mint needs Microsoft Edge WebView2 Runtime. Open Microsoft’s download page? Install the Evergreen Runtime, then launch Discord Mint again.",MB_YESNO|MB_ICONINFORMATION)==IDYES {browser(RUNTIME_PAGE);}
-        return Ok(());
-    }
-    drop(CoTaskMemPWSTR::from(runtime));
     let data = data_dir()?;
     let profile = data.join("WebView2");
     std::fs::create_dir_all(&profile)
         .map_err(|e| format!("Could not create the browser profile. {e}"))?;
+    // Start the browser process while Windows builds the native shell.
+    // Creating the environment also checks for the runtime on this path.
+    let pending = match web::prepare(&profile) {
+        Ok(pending) => pending,
+        Err(e) if e.code().0 as u32 == 0x80070002 => {
+            if dialog(null_mut(), "Discord Mint needs Microsoft Edge WebView2 Runtime. Open Microsoft’s download page? Install the Evergreen Runtime, then launch Discord Mint again.", MB_YESNO | MB_ICONINFORMATION) == IDYES {
+                browser(RUNTIME_PAGE);
+            }
+            return Ok(());
+        }
+        Err(e) => return Err(format!("WebView2 could not start. {e}")),
+    };
     HIDE_ON_CLOSE.set(data.join("close-to-tray").exists());
     let h = create(
         CLASS,
@@ -364,7 +379,7 @@ unsafe fn run() -> std::result::Result<(), String> {
     );
     show(h);
     UpdateWindow(h);
-    if let Err(e) = web::start(h, &profile) {
+    if let Err(e) = web::start(h, pending) {
         if IsWindow(h) != 0 {
             DestroyWindow(h);
         }
